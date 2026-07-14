@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>World Cup 2026 · Laboratorio 2 — ISW-521</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════
+     BARRA DE COUNTDOWN (429) — declarada aquí, oculta.
+     El JS solo alterna [hidden] y actualiza el texto.
+═══════════════════════════════════════════════════════ -->
+<div class="countdown-bar" id="countdownBar" role="status" aria-live="polite" hidden>
+  <span class="countdown-icon" aria-hidden="true">&#9203;</span>
+  <span id="countdownMsg">Límite de peticiones alcanzado.</span>
+  <strong id="countdownSecs">0</strong><span>&nbsp;s</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     HEADER + NAVEGACIÓN
+═══════════════════════════════════════════════════════ -->
+<header>
+  <div class="header-titles">
+    <h1>World Cup <span>2026</span></h1>
+    <p>DOM avanzado · Fetch · Resiliencia · ISW-521 Laboratorio 2</p>
+  </div>
+  <span class="header-badge" id="apiStatus">worldcup26.ir</span>
+</header>
+
+<nav class="menu" id="menu" aria-label="Navegación principal">
+  <a href="#/sedes"     class="menu-item" data-vista="sedes">Tour de Sedes</a>
+  <a href="#/agenda"    class="menu-item" data-vista="agenda">Agenda Simultánea</a>
+  <a href="#/timeline"  class="menu-item" data-vista="timeline">Timeline Infinito</a>
+  <a href="#/dashboard" class="menu-item" data-vista="dashboard">Dashboard Fan</a>
+  <a href="#/matriz"    class="menu-item" data-vista="matriz">Matriz de Grupos</a>
+</nav>
+
+<!-- Banner global de datos cacheados -->
+<div class="stale-banner" id="staleBanner" role="status" aria-live="polite" hidden>
+  <span aria-hidden="true">&#9888;</span>
+  <div>
+    <strong>Datos no actualizados</strong><br>
+    <span id="staleMsg">Mostrando la última copia guardada en localStorage.</span>
+  </div>
+</div>
+
+<main>
+
+  <!-- ═══════════════════════════════════════════════════
+       VISTA 2.1 — TOUR VIRTUAL DE SEDES
+  ═══════════════════════════════════════════════════ -->
+  <section class="vista" id="vista-sedes" hidden aria-label="Tour virtual de sedes">
+    <div class="vista-head">
+      <h2>Tour Virtual de Sedes</h2>
+      <p>16 estadios. Al elegir uno, la página se desplaza a sus partidos.</p>
+    </div>
+
+    <div class="skeleton-grid" id="sedesSkeleton">
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+
+    <div class="estado-error" id="sedesError" hidden>
+      <p>No se pudieron cargar las sedes.</p>
+      <button class="btn" id="sedesRetry">Reintentar</button>
+    </div>
+
+    <div class="sedes-grid" id="sedesGrid" hidden></div>
+
+    <section class="panel-sede" id="panelSede" hidden>
+      <h3 id="panelSedeTitulo">—</h3>
+      <p class="panel-sub" id="panelSedeSub"></p>
+      <div id="panelSedeLista"></div>
+      <p class="vacio" id="panelSedeVacio" hidden>Esta sede no tiene partidos registrados.</p>
+      <div class="estado-error" id="panelSedeError" hidden>
+        <p>No se pudieron cargar los partidos de esta sede.</p>
+        <small>Podés seguir navegando entre las demás sedes.</small>
+      </div>
+    </section>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       VISTA 2.2 — AGENDA SIMULTÁNEA
+  ═══════════════════════════════════════════════════ -->
+  <section class="vista" id="vista-agenda" hidden aria-label="Agenda simultánea">
+    <div class="vista-head">
+      <h2>Agenda Simultánea</h2>
+      <p>Días con 2 o más partidos, en columnas paralelas.</p>
+    </div>
+
+    <div class="agenda-controles">
+      <button class="btn btn-sec" id="agendaPrev">&larr; Fecha anterior</button>
+      <strong id="agendaFecha">—</strong>
+      <button class="btn btn-sec" id="agendaNext">Fecha siguiente &rarr;</button>
+    </div>
+
+    <div class="agenda-columnas" id="agendaSkeleton">
+      <div class="columna"><div class="skeleton skeleton-card"></div></div>
+      <div class="columna"><div class="skeleton skeleton-card"></div></div>
+      <div class="columna"><div class="skeleton skeleton-card"></div></div>
+    </div>
+
+    <div class="estado-error" id="agendaError" hidden>
+      <p>No se pudo cargar la agenda.</p>
+      <button class="btn" id="agendaRetry">Reintentar</button>
+    </div>
+
+    <div class="agenda-columnas" id="agendaColumnas" hidden></div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       VISTA 2.3 — TIMELINE INFINITO
+  ═══════════════════════════════════════════════════ -->
+  <section class="vista" id="vista-timeline" hidden aria-label="Timeline infinito">
+    <div class="vista-head">
+      <h2>Timeline Infinito</h2>
+      <p>Los 104 partidos se piden en UNA sola llamada. El DOM se llena de 10 en 10 con IntersectionObserver.</p>
+    </div>
+
+    <div id="timelineSkeleton">
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+
+    <div class="estado-error" id="timelineError" hidden>
+      <p>No se pudieron cargar los partidos.</p>
+      <button class="btn" id="timelineRetry">Reintentar</button>
+    </div>
+
+    <div class="timeline" id="timelineLista" hidden></div>
+    <div class="centinela" id="centinela" hidden>Cargando más…</div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       VISTA 2.4 — DASHBOARD DEL FANÁTICO
+  ═══════════════════════════════════════════════════ -->
+  <section class="vista" id="vista-dashboard" hidden aria-label="Dashboard del fanático">
+    <div class="vista-head">
+      <h2>Dashboard del Fanático</h2>
+      <p>El equipo favorito se guarda en localStorage y sobrevive al refresco.</p>
+    </div>
+
+    <div class="selector-panel">
+      <label for="teamSelect">Equipo favorito</label>
+      <select id="teamSelect" disabled>
+        <option value="">— Cargando equipos…</option>
+      </select>
+    </div>
+
+    <div class="team-info" id="teamInfo" hidden>
+      <div class="team-flag"><img src="" alt="" id="teamFlagImg"></div>
+      <div class="team-details">
+        <h3 class="team-name" id="teamName">—</h3>
+        <span class="team-code" id="teamCode"></span>
+      </div>
+      <div class="stats-bar">
+        <div class="stat-cell"><span class="stat-num" id="statPts">—</span><span class="stat-label">Puntos</span></div>
+        <div class="stat-cell"><span class="stat-num" id="statGf">—</span><span class="stat-label">GF</span></div>
+        <div class="stat-cell"><span class="stat-num" id="statGa">—</span><span class="stat-label">GC</span></div>
+        <div class="stat-cell"><span class="stat-num" id="statGrupo">—</span><span class="stat-label">Grupo</span></div>
+      </div>
+    </div>
+
+    <div id="dashSkeleton" hidden>
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+
+    <div class="estado-error" id="dashError" hidden>
+      <p>No se pudo cargar el dashboard.</p>
+      <button class="btn" id="dashRetry">Reintentar</button>
+    </div>
+
+    <p class="vacio" id="dashVacio">Seleccioná un equipo para ver su itinerario.</p>
+
+    <div class="section-eyebrow" id="dashEyebrow" hidden>
+      <span>Partidos del equipo</span>
+      <div class="eyebrow-line"></div>
+      <span id="dashCount">0</span>
+    </div>
+
+    <div id="dashPartidos"></div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       VISTA 2.5 — MATRIZ DE ENFRENTAMIENTOS
+  ═══════════════════════════════════════════════════ -->
+  <section class="vista" id="vista-matriz" hidden aria-label="Matriz de enfrentamientos">
+    <div class="vista-head">
+      <h2>Matriz de Enfrentamientos</h2>
+      <p>Una cuadrícula 4x4 por cada uno de los 12 grupos.</p>
+    </div>
+
+    <div class="reintento-parcial" id="matrizRetryBox" hidden>
+      <span>Los resultados no se cargaron. La matriz está completa en “Pendiente”.</span>
+      <button class="btn" id="matrizRetry">Reintentar resultados</button>
+    </div>
+
+    <div id="matrizSkeleton">
+      <div class="skeleton skeleton-card"></div>
+      <div class="skeleton skeleton-card"></div>
+    </div>
+
+    <div class="estado-error" id="matrizError" hidden>
+      <p>No se pudieron cargar los grupos.</p>
+      <button class="btn" id="matrizGruposRetry">Reintentar</button>
+    </div>
+
+    <div id="matrizCont" hidden></div>
+  </section>
+
+</main>
+
+<footer>
+  <span>Endpoints: <code>/get/teams</code> <code>/get/games</code> <code>/get/stadiums</code> <code>/get/groups</code></span>
+  <span>ISW-521 · Laboratorio 2 · Categoría B</span>
+</footer>
+
+<!-- Notificaciones propias (sin ventanas nativas del navegador) -->
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<!-- ═══════════════════════════════════════════════════════
+     TEMPLATES — el markup dinámico TAMBIÉN nace en el HTML.
+     El JS clona estos nodos; no construye etiquetas a mano.
+═══════════════════════════════════════════════════════ -->
+
+<template id="tplPartido">
+  <article class="partido">
+    <div class="partido-fecha"></div>
+    <div class="partido-equipos">
+      <span class="equipo local"></span>
+      <span class="marcador"></span>
+      <span class="equipo visita"></span>
+    </div>
+    <div class="partido-meta"></div>
+  </article>
+</template>
+
+<template id="tplSede">
+  <button class="sede-btn" type="button">
+    <strong class="sede-nombre"></strong>
+    <small class="sede-ciudad"></small>
+    <small class="sede-cap"></small>
+  </button>
+</template>
+
+<template id="tplColumna">
+  <div class="columna">
+    <h4 class="columna-titulo"></h4>
+    <div class="columna-cuerpo"></div>
+  </div>
+</template>
+
+<template id="tplGrupo">
+  <div class="grupo-bloque">
+    <h3 class="grupo-titulo"></h3>
+    <table class="matriz">
+      <thead><tr class="matriz-head"><th></th></tr></thead>
+      <tbody class="matriz-body"></tbody>
+    </table>
+  </div>
+</template>
+
+<template id="tplToast">
+  <div class="toast"></div>
+</template>
+
+<!-- Orden garantizado por defer: http -> views -> main -->
+<script src="js/http.js" defer></script>
+<script src="js/views.js" defer></script>
+<script src="js/main.js" defer></script>
+
+</body>
+</html>
