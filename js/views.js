@@ -76,6 +76,21 @@ function nombreEquipo(mapa, id, respaldo) {
   return "Por definir";
 }
 
+/* La letra del grupo puede venir bajo distintos nombres de campo.
+   Se prueban los candidatos conocidos y, como último recurso, se
+   deriva desde el primer equipo (en /get/teams cada team trae `groups`). */
+function letraGrupo(gr, mapa) {
+  const directo = gr.group || gr.group_name || gr.name || gr.letter || gr.group_letter;
+  if (directo) return directo;
+
+  const primero = (gr.teams || [])[0];
+  if (primero && mapa) {
+    const t = mapa.get(String(primero.team_id));
+    if (t && t.groups) return t.groups;          // p. ej. "A"
+  }
+  return "?";
+}
+
 /* Clona <template id="tplPartido"> y lo rellena. */
 function tarjetaPartido(g, mapa) {
   const nodo = tpl("tplPartido").cloneNode(true);
@@ -503,15 +518,16 @@ const vistaDashboard = {
     /* Cruce contra /get/groups: la estructura es
        { group: "A", teams: [ { team_id, pts, gf, ga } ] } */
     let fila = null;
-    let letra = equipo.groups || "-";
+    let letra = equipo.groups || "-";      // respaldo: el equipo ya trae su grupo
 
+    const self = this;
     this.grupos.forEach(function (gr) {
       const dentro = (gr.teams || []).filter(function (t) {
         return String(t.team_id) === String(id);
       });
       if (dentro.length > 0) {
         fila = dentro[0];
-        letra = gr.group;
+        letra = letraGrupo(gr, self.mapaEquipos);
       }
     });
 
@@ -527,7 +543,6 @@ const vistaDashboard = {
 
     const cont = $("dashPartidos");
     cont.innerHTML = "";
-    const self = this;
     suyos.forEach(function (g) { cont.appendChild(tarjetaPartido(g, self.mapaEquipos)); });
 
     $("dashCount").textContent = suyos.length;
@@ -580,7 +595,9 @@ const vistaMatriz = {
 
     grupos
       .slice()
-      .sort(function (a, b) { return String(a.group).localeCompare(String(b.group)); })
+      .sort(function (a, b) {
+        return String(letraGrupo(a, mapa)).localeCompare(String(letraGrupo(b, mapa)));
+      })
       .forEach(function (gr) { cont.appendChild(self.tabla(gr, mapa)); });
 
     ver("matrizSkeleton", false);
@@ -599,7 +616,7 @@ const vistaMatriz = {
 
   tabla(gr, mapa) {
     const bloque = tpl("tplGrupo").cloneNode(true);
-    bloque.querySelector(".grupo-titulo").textContent = "Grupo " + gr.group;
+    bloque.querySelector(".grupo-titulo").textContent = "Grupo " + letraGrupo(gr, mapa);
 
     const ids = (gr.teams || []).map(function (t) { return String(t.team_id); });
 
@@ -650,11 +667,27 @@ const vistaMatriz = {
 
     games.forEach(function (g) {
       if (!jugado(g)) return;                    // finished === "TRUE"
-      const td = self.celdas.get(String(g.home_team_id) + "-" + String(g.away_team_id));
-      if (!td) return;
-      td.className = "jugado";
-      td.textContent = g.home_score + " - " + g.away_score;
-      tocadas++;
+
+      const local = String(g.home_team_id);
+      const visita = String(g.away_team_id);
+
+      /* Celda directa: fila = local, columna = visita -> marcador tal cual */
+      const tdDir = self.celdas.get(local + "-" + visita);
+      if (tdDir) {
+        tdDir.className = "jugado";
+        tdDir.textContent = g.home_score + " - " + g.away_score;
+        tocadas++;
+      }
+
+      /* Celda simétrica: fila = visita, columna = local -> marcador INVERTIDO.
+         Un partido llena las DOS celdas del enfrentamiento; sin esto, media
+         matriz quedaba en "Pendiente" para siempre. */
+      const tdInv = self.celdas.get(visita + "-" + local);
+      if (tdInv) {
+        tdInv.className = "jugado";
+        tdInv.textContent = g.away_score + " - " + g.home_score;
+        tocadas++;
+      }
     });
 
     console.info("[matriz] celdas actualizadas sin reconstruir la tabla:", tocadas);
